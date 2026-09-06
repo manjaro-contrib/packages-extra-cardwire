@@ -7,7 +7,7 @@ pkgname=(
 )
 pkgbase=cardwire
 _app_id="org.opengamingcollective.$pkgbase"
-pkgver=0.12.1
+pkgver=0.12.2
 pkgrel=1
 _toolchain=nightly-2026-08-12
 pkgdesc="GPU manager for Linux using eBPF LSM hooks to block GPUs"
@@ -22,7 +22,8 @@ depends=(
   'upower'
 )
 makedepends=(
-  'bpf-linker'
+  # 'bpf-linker'
+  'cargo-binstall'
   'libxcb'
   'rustup'
 )
@@ -31,19 +32,18 @@ checkdepends=(
   'desktop-file-utils'
 )
 source=("$pkgbase-$pkgver.tar.gz::https://github.com/OpenGamingCollective/cardwire/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('eba92c952f002767abead1391d9d2d229e3637a756ac4786759a0012b7e96649')
+sha256sums=('3b96e8bba14c9bcd4e104954244a7403f7dda6e3b336bbf6f0a079d589d11ddb')
 
 prepare() {
   cd "$pkgbase-$pkgver"
 
-  # NOTE: the repo bpf-linker (0.11.0-1) is linked against stable llvm-libs (22.x)
-  # and cannot lower the trunk-LLVM bitcode emitted by the rustup nightly this
-  # package builds the eBPF crate with ("A call to built-in function 'memset' is
-  # not supported"). Until it is rebuilt against a matching LLVM, build bpf-linker
-  # from source with the same nightly
+  # This is a workaround to get cardwire-ebpf building
+  # bpf-linker linked to llvm 22 or built with llvm 22 cannot compile the crate
+  # The official binstall ships an llvm 23 static linked bpf-linker
   rustup toolchain install "${_toolchain}" --component rust-src
   export RUSTUP_TOOLCHAIN="${_toolchain}"
-  cargo +"${_toolchain}" install --locked bpf-linker@0.10.4
+  export BINSTALL_DISABLE_TELEMETRY=true
+  cargo binstall bpf-linker --no-confirm
   cargo fetch --locked --target host-tuple
 }
 
@@ -52,7 +52,8 @@ build() {
   export RUSTUP_TOOLCHAIN="${_toolchain}"
   export LIBSQLITE3_SYS_USE_PKG_CONFIG=1
   export CARGO_TARGET_DIR=target
-  export RUSTFLAGS="${RUSTFLAGS} --remap-path-prefix=$srcdir=/usr/src"
+  export CARGO_PROFILE_RELEASE_LTO=true
+  export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1
   cargo build --frozen --release --bins
 }
 
